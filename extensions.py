@@ -32,7 +32,8 @@ def init_db():
                 ALTER TABLE employees
                 ADD COLUMN IF NOT EXISTS username VARCHAR(100) UNIQUE,
                 ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255),
-                ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'employee';
+                ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'employee',
+                ADD COLUMN IF NOT EXISTS email VARCHAR(150);
             """)
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS leave_usages (
