@@ -8,7 +8,7 @@ def fetch_active_employees_and_usages():
     with get_db() as conn:
         with get_dict_cursor(conn) as cur:
             cur.execute("""
-                SELECT id, full_name, hire_date, carried_over_days, is_active, username, role
+                SELECT id, full_name, email, hire_date, carried_over_days, is_active, username, role
                 FROM employees
                 WHERE is_active = TRUE;
             """)
@@ -28,7 +28,7 @@ def fetch_employee_by_id(employee_id: int):
     with get_db() as conn:
         with get_dict_cursor(conn) as cur:
             cur.execute("""
-                SELECT id, full_name, hire_date, carried_over_days, is_active, username, role
+                SELECT id, full_name, email, hire_date, carried_over_days, is_active, username, role
                 FROM employees
                 WHERE id = %s AND is_active = TRUE;
             """, (employee_id,))
@@ -53,19 +53,21 @@ def create_employee(
     carried_over_days: int = 0,
     username: str | None = None,
     password: str | None = None,
+    email: str | None = None,
 ):
     clean_username = (username or "").strip() or None
+    clean_email = (email or "").strip() or None
     password_hash = generate_password_hash(password) if (clean_username and password) else None
 
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO employees (full_name, hire_date, carried_over_days, username, password_hash, role)
-                VALUES (%s, %s, %s, %s, %s, 'employee')
+                INSERT INTO employees (full_name, hire_date, carried_over_days, username, password_hash, role, email)
+                VALUES (%s, %s, %s, %s, %s, 'employee', %s)
                 RETURNING id;
                 """,
-                (full_name.strip(), hire_date, carried_over_days, clean_username, password_hash),
+                (full_name.strip(), hire_date, carried_over_days, clean_username, password_hash, clean_email),
             )
             new_id = cur.fetchone()[0]
         conn.commit()
@@ -79,8 +81,10 @@ def update_employee(
     carried_over_days: int = 0,
     username: str | None = None,
     new_password: str | None = None,
+    email: str | None = None,
 ):
     clean_username = (username or "").strip() or None
+    clean_email = (email or "").strip() or None
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -89,21 +93,22 @@ def update_employee(
                 cur.execute(
                     """
                     UPDATE employees
-                    SET full_name = %s, hire_date = %s, carried_over_days = %s, username = %s, password_hash = %s
+                    SET full_name = %s, hire_date = %s, carried_over_days = %s, username = %s, password_hash = %s, email = %s
                     WHERE id = %s;
                     """,
-                    (full_name.strip(), hire_date, carried_over_days, clean_username, pw_hash, employee_id),
+                    (full_name.strip(), hire_date, carried_over_days, clean_username, pw_hash, clean_email, employee_id),
                 )
             else:
                 cur.execute(
                     """
                     UPDATE employees
-                    SET full_name = %s, hire_date = %s, carried_over_days = %s, username = %s
+                    SET full_name = %s, hire_date = %s, carried_over_days = %s, username = %s, email = %s
                     WHERE id = %s;
                     """,
-                    (full_name.strip(), hire_date, carried_over_days, clean_username, employee_id),
+                    (full_name.strip(), hire_date, carried_over_days, clean_username, clean_email, employee_id),
                 )
         conn.commit()
+
 
 
 def delete_employee(employee_id: int):
