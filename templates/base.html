@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Yıllık İzin Takip{% endblock %}</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; color: #222; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .card { background: #fff; padding: 18px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 20px; }
+    .alert { background: #e8f5e9; color: #1b5e20; border-left: 4px solid #2e7d32; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #e0e0e0; padding: 8px 10px; text-align: left; font-size: 14px; vertical-align: middle; }
+    th { background: #eef3f8; }
+    input, select, button { padding: 7px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+    button { background: #1f4e78; color: #fff; border: none; cursor: pointer; }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: #555; }
+    button.success { background: #2e7d32; }
+    button.danger { background: #c62828; }
+    button.small { padding: 4px 8px; font-size: 12px; }
+    .row-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    .row-selected { background: #eef6ff; }
+    .badge-used { background: #ffe5e5; color: #900; }
+    .badge-accrual { background: #e8f5e9; color: #1b5e20; }
+    .badge-holiday { background: #e3f2fd; color: #0d47a1; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 12px; margin-right: 4px; margin-bottom: 2px; }
+    .tag-red { background: #ffcdd2; color: #b71c1c; font-weight: bold; }
+    .tag-green { background: #c8e6c9; color: #1b5e20; font-weight: bold; }
+    .tag-blue { background: #bbdefb; color: #0d47a1; font-weight: bold; }
+    .tag-gray { background: #eeeeee; color: #555; }
+    .tag-amber { background: #fff3cd; color: #856404; font-weight: bold; }
+    .inline-form { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .note-text { font-size: 12px; color: #444; font-style: italic; }
+    .emp-link { color: #1f4e78; text-decoration: none; font-weight: bold; }
+    .emp-link:hover { text-decoration: underline; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
+    .stat-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; }
+    .stat-label { font-size: 12px; color: #555; }
+    .stat-value { font-size: 20px; font-weight: bold; color: #1f4e78; margin-top: 4px; }
+    details summary { cursor: pointer; font-weight: bold; color: #1f4e78; padding: 6px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    {% block body %}{% endblock %}
+  </div>
+</body>
+</html>
