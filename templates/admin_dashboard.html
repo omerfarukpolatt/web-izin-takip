@@ -114,7 +114,7 @@
   <form method="post" action="/add-leave" class="row-form">
     <div>
       <label>Personel (Seçince izinleri aşağıda açılır)</label><br>
-      <select name="employee_id" required onchange="if(this.value) window.location='/?emp_id=' + this.value + '&as_of={{ as_of_str }}#used-leaves-box';">
+      <select name="employee_id" required>
         <option value="" {% if not selected_emp %}selected{% endif %}>-- Personel Seçin --</option>
         {% for emp in employees %}
           <option value="{{ emp.id }}" {% if selected_emp and selected_emp.id == emp.id %}selected{% endif %}>
@@ -222,7 +222,7 @@
       {% for item in summaries %}
       <tr class="{% if selected_emp and selected_emp.id == item.emp.id %}row-selected{% endif %}">
         <td>
-          <a class="emp-link" href="/?emp_id={{ item.emp.id }}&as_of={{ as_of_str }}#used-leaves-box">
+          <a class="emp-link" href="/?emp_id={{ item.emp.id }}&as_of={{ as_of_str }}">
             {{ item.emp.full_name }}
           </a>
         </td>
