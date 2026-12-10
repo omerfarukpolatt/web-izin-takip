@@ -2,6 +2,7 @@ from datetime import date, datetime
 from flask import Blueprint, redirect, render_template, request, url_for
 from psycopg2 import IntegrityError
 from routes.auth import admin_required
+from services.mail_service import notify_employee_request_decision
 from services.leave_calculator import (
     get_daily_ledger,
     get_employee_summary,
@@ -104,6 +105,7 @@ def add_employee():
     carried_over_days = int(request.form.get("carried_over_days") or 0)
     username = request.form.get("username", "")
     password = request.form.get("password", "")
+    email = request.form.get("email", "")
 
     if username.strip() and not password.strip():
         return redirect(url_for("admin.dashboard", msg="Kullanıcı adı girildiğinde şifre de belirlemelisin."))
@@ -115,6 +117,7 @@ def add_employee():
             carried_over_days=carried_over_days,
             username=username,
             password=password,
+            email=email,
         )
     except IntegrityError:
         return redirect(url_for("admin.dashboard", msg="Bu kullanıcı adı zaten kullanımda."))
@@ -130,6 +133,7 @@ def edit_employee(employee_id: int):
     carried_over_days = int(request.form.get("carried_over_days") or 0)
     username = request.form.get("username", "")
     new_password = request.form.get("new_password", "")
+    email = request.form.get("email", "")
     as_of_str = request.form.get("as_of") or date.today().isoformat()
 
     try:
@@ -140,6 +144,7 @@ def edit_employee(employee_id: int):
             carried_over_days=carried_over_days,
             username=username,
             new_password=new_password,
+            email=email,
         )
     except IntegrityError:
         return redirect(
@@ -225,6 +230,16 @@ def approve_request(request_id: int):
     if not result:
         return redirect(url_for("admin.dashboard", as_of=as_of_str, msg="Talep bulunamadı veya zaten sonuçlandırılmış."))
 
+    notify_employee_request_decision(
+        employee_email=result["request"].get("employee_email"),
+        employee_name=result["request"]["full_name"],
+        start_date_str=result["request"]["start_date"].strftime("%d/%m/%Y"),
+        end_date_str=result["request"]["end_date"].strftime("%d/%m/%Y"),
+        approved=True,
+        added_days=result["added"],
+        admin_note=admin_note,
+    )
+
     msg = f"{result['request']['full_name']} için talep onaylandı ({result['added']} gün işlendi)."
     return redirect(url_for("admin.dashboard", emp_id=result["request"]["employee_id"], as_of=as_of_str, msg=msg))
 
@@ -239,4 +254,15 @@ def reject_request(request_id: int):
     if not req:
         return redirect(url_for("admin.dashboard", as_of=as_of_str, msg="Talep bulunamadı veya zaten sonuçlandırılmış."))
 
+    notify_employee_request_decision(
+        employee_email=req.get("employee_email"),
+        employee_name=req["full_name"],
+        start_date_str=req["start_date"].strftime("%d/%m/%Y"),
+        end_date_str=req["end_date"].strftime("%d/%m/%Y"),
+        approved=False,
+        added_days=0,
+        admin_note=admin_note,
+    )
+
     return redirect(url_for("admin.dashboard", as_of=as_of_str, msg=f"{req['full_name']} için izin talebi reddedildi."))
+
