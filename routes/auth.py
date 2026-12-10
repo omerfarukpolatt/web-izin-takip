@@ -43,7 +43,6 @@ def employee_required(f):
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
-    init_db()
     if session.get("logged_in"):
         if session.get("role") == "admin":
             return redirect(url_for("admin.dashboard"))
