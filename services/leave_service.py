@@ -269,38 +269,9 @@ def cancel_own_leave_request(request_id: int, employee_id: int) -> bool:
 def approve_leave_request(request_id: int, admin_note: str = ""):
     with get_db() as conn:
         with get_dict_cursor(conn) as cur:
-            cur.execute("SELECT * FROM leave_requests WHERE id = %s;", (request_id,))
-            req = cur.fetchone()
-            if not req or req["status"] != "pending":
-                return None
-
-        added, skipped_holidays = add_leave_range(
-            employee_id=req["employee_id"],
-            start_date=req["start_date"],
-            end_date=req["end_date"],
-            skip_sunday=bool(req["skip_sunday"]),
-            note=req["note"] or "Onaylanan izin talebi",
-        )
-
-        with conn.cursor() as cur:
             cur.execute(
                 """
-                UPDATE leave_requests
-                SET status = 'approved', admin_note = %s, reviewed_at = %s
-                WHERE id = %s;
-                """,
-                (admin_note.strip(), datetime.now(), request_id),
-            )
-        conn.commit()
-    return {"request": req, "added": added, "skipped_holidays": skipped_holidays}
-
-
-def approve_leave_request(request_id: int, admin_note: str = ""):
-    with get_db() as conn:
-        with get_dict_cursor(conn) as cur:
-            cur.execute(
-                """
-                SELECT lr.*, e.full_name
+                SELECT lr.*, e.full_name, e.email AS employee_email
                 FROM leave_requests lr
                 JOIN employees e ON e.id = lr.employee_id
                 WHERE lr.id = %s;
@@ -330,3 +301,32 @@ def approve_leave_request(request_id: int, admin_note: str = ""):
             )
         conn.commit()
     return {"request": req, "added": added, "skipped_holidays": skipped_holidays}
+
+
+def reject_leave_request(request_id: int, admin_note: str = ""):
+    with get_db() as conn:
+        with get_dict_cursor(conn) as cur:
+            cur.execute(
+                """
+                SELECT lr.*, e.full_name, e.email AS employee_email
+                FROM leave_requests lr
+                JOIN employees e ON e.id = lr.employee_id
+                WHERE lr.id = %s;
+                """,
+                (request_id,),
+            )
+            req = cur.fetchone()
+            if not req or req["status"] != "pending":
+                return None
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE leave_requests
+                SET status = 'rejected', admin_note = %s, reviewed_at = %s
+                WHERE id = %s;
+                """,
+                (admin_note.strip(), datetime.now(), request_id),
+            )
+        conn.commit()
+    return req
