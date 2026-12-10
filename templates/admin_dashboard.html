@@ -105,6 +105,7 @@
     <div><label>Devreden İzin</label><br><input type="number" name="carried_over_days" value="0" style="width:95px;"></div>
     <div><label>Kullanıcı Adı (Opsiyonel)</label><br><input type="text" name="username" placeholder="Örn: e.gokturk"></div>
     <div><label>Şifre (Opsiyonel)</label><br><input type="password" name="password" placeholder="Giriş şifresi"></div>
+    <div><label>E-posta (Opsiyonel)</label><br><input type="email" name="email" placeholder="ornek@firma.com"></div>
     <button type="submit">Personel Kaydet</button>
   </form>
 </div>
@@ -256,6 +257,7 @@
     <div><label>Devreden İzin</label><br><input type="number" name="carried_over_days" value="{{ selected_emp.carried_over_days or 0 }}" style="width:95px;"></div>
     <div><label>Kullanıcı Adı</label><br><input type="text" name="username" value="{{ selected_emp.username or '' }}" placeholder="Örn: e.gokturk"></div>
     <div><label>Yeni Şifre (Değişmeyecekse boş bırak)</label><br><input type="password" name="new_password" placeholder="Yeni şifre"></div>
+    <div><label>E-posta</label><br><input type="email" name="email" value="{{ selected_emp.email or '' }}" placeholder="ornek@firma.com"></div>
     <button type="submit">Değişiklikleri Kaydet</button>
     <a href="/?emp_id={{ selected_emp.id }}&as_of={{ as_of_str }}" style="margin-left:8px;">İptal</a>
   </form>
