@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Personel İzin Paneli{% endblock %}
+{% block body %}
+<div class="top">
+  <div>
+    <h2 style="margin:0;">Hoş Geldin, {{ employee.full_name }}</h2>
+    <div style="font-size:13px; color:#555; margin-top:4px;">İşe Giriş: <strong>{{ employee.hire_date.strftime('%d/%m/%Y') }}</strong></div>
+  </div>
+  <div class="top-right">
+    <form method="get" style="display:inline;">
+      <label>Referans Tarihi:</label>
+      <input type="date" name="as_of" value="{{ as_of_str }}" onchange="this.form.submit()">
+    </form>
+    <a href="/logout">Çıkış</a>
+  </div>
+</div>
+
+{% if message %}
+  <div class="card alert">{{ message }}</div>
+{% endif %}
+
+<div class="card">
+  <h3 style="margin-top:0;">İzin Durum Özeti ({{ as_of.strftime('%d/%m/%Y') }} itibarıyla)</h3>
+  <div class="stats-grid">
+    <div class="stat-box">
+      <div class="stat-label">Kalan İzin</div>
+      <div class="stat-value">{{ summary.remaining }} gün</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Hak Edilen Toplam</div>
+      <div class="stat-value">{{ summary.earned }} gün</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Kullanılan İzin</div>
+      <div class="stat-value">{{ summary.used }} gün</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Sonraki Hak Ediş</div>
+      <div class="stat-value" style="font-size:16px;">
+        {{ summary.next_accrual.date.strftime('%d/%m/%Y') }} (+{{ summary.next_accrual.days }} gün)
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">Yeni İzin Talebi Oluştur</h3>
+  <form method="post" action="/panel/request-leave" class="row-form">
+    <input type="hidden" name="as_of" value="{{ as_of_str }}">
+    <div><label>Başlangıç Tarihi</label><br><input type="date" name="start_date" required></div>
+    <div><label>Bitiş Tarihi</label><br><input type="date" name="end_date" required></div>
+    <div>
+      <label>Pazar &amp; Resmi Tatil</label><br>
+      <select name="skip_sunday">
+        <option value="1" selected>Pazar ve Resmi Tatiller Sayılmasın</option>
+        <option value="0">Pazar Dahil (Resmi Tatiller Hariç)</option>
+      </select>
+    </div>
+    <div><label>Açıklama / Not</label><br><input type="text" name="note" placeholder="Örn: Yıllık izin"></div>
+    <button type="submit">Talep Gönder</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">İzin Taleplerim</h3>
+  {% if requests_list %}
+  <table>
+    <thead>
+      <tr>
+        <th>Başlangıç</th>
+        <th>Bitiş</th>
+        <th>Pazar Kuralı</th>
+        <th>Not</th>
+        <th>Durum</th>
+        <th>Yönetici Notu</th>
+        <th>İşlem</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for req in requests_list %}
+      <tr>
+        <td><strong>{{ req.start_date.strftime('%d/%m/%Y') }}</strong></td>
+        <td><strong>{{ req.end_date.strftime('%d/%m/%Y') }}</strong></td>
+        <td>{{ 'Pazar Hariç' if req.skip_sunday else 'Pazar Dahil' }}</td>
+        <td>{{ req.note or '-' }}</td>
+        <td>
+          {% if req.status == 'pending' %}
+            <span class="tag tag-amber">Beklemede</span>
+          {% elif req.status == 'approved' %}
+            <span class="tag tag-green">Onaylandı</span>
+          {% else %}
+            <span class="tag tag-red">Reddedildi</span>
+          {% endif %}
+        </td>
+        <td>{{ req.admin_note or '-' }}</td>
+        <td>
+          {% if req.status == 'pending' %}
+            <form method="post" action="/panel/cancel-request/{{ req.id }}" style="display:inline;" onsubmit="return confirm('Bu izin talebini iptal etmek istiyor musun?');">
+              <input type="hidden" name="as_of" value="{{ as_of_str }}">
+              <button type="submit" class="danger small">İptal Et</button>
+            </form>
+          {% else %}
+            -
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p style="color:#666; margin:8px 0;">Henüz oluşturulmuş izin talebin bulunmuyor.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">Kullandığım İzin Tarihleri ({{ used_leaves|length }} gün)</h3>
+  {% if used_leaves %}
+  <table>
+    <thead>
+      <tr>
+        <th style="width:50px;">#</th>
+        <th>İzin Tarihi</th>
+        <th>Gün</th>
+        <th>Açıklama / Not</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in used_leaves %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><strong>{{ u.date.strftime('%d/%m/%Y') }}</strong></td>
+        <td>{{ u.day_name }}</td>
+        <td>{{ u.note or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p style="color:#666; margin:8px 0;">Henüz işlenmiş izin günün bulunmuyor.</p>
+  {% endif %}
+</div>
+{% endblock %}
