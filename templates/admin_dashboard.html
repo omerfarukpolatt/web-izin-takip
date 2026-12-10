@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}Yıllık İzin Yönetim Paneli{% endblock %}
+{% block body %}
+<div class="top">
+  <h2>Yıllık İzin Yönetim Paneli</h2>
+  <div class="top-right">
+    <form method="get" style="display:inline;">
+      {% if selected_emp %}<input type="hidden" name="emp_id" value="{{ selected_emp.id }}">{% endif %}
+      {% if edit_emp %}<input type="hidden" name="edit_emp" value="1">{% endif %}
+      <label>Referans Tarihi:</label>
+      <input type="date" name="as_of" value="{{ as_of_str }}" onchange="this.form.submit()">
+    </form>
+    <a href="/logout">Çıkış</a>
+  </div>
+</div>
+
+{% if message %}
+  <div class="card alert">{{ message }}</div>
+{% endif %}
+
+<div class="card" style="border-left: 4px solid #c62828;">
+  <h3 style="margin-top:0;">Bekleyen İzin Talepleri ({{ pending_requests|length }})</h3>
+  {% if pending_requests %}
+  <table>
+    <thead>
+      <tr>
+        <th>Personel</th>
+        <th>Başlangıç</th>
+        <th>Bitiş</th>
+        <th>Pazar Kuralı</th>
+        <th>Not</th>
+        <th>Onay / Red İşlemi</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for req in pending_requests %}
+      <tr>
+        <td><strong>{{ req.full_name }}</strong></td>
+        <td>{{ req.start_date.strftime('%d/%m/%Y') }}</td>
+        <td>{{ req.end_date.strftime('%d/%m/%Y') }}</td>
+        <td>{{ 'Pazar Hariç' if req.skip_sunday else 'Pazar Dahil' }}</td>
+        <td>{{ req.note or '-' }}</td>
+        <td>
+          <form method="post" action="/requests/{{ req.id }}/approve" class="inline-form">
+            <input type="hidden" name="as_of" value="{{ as_of_str }}">
+            <input type="text" name="admin_note" placeholder="Yönetici notu (opsiyonel)" style="width:155px; padding:4px 8px; font-size:12px;">
+            <button type="submit" class="success small">Onayla</button>
+          </form>
+          <form method="post" action="/requests/{{ req.id }}/reject" class="inline-form" style="margin-left:4px;">
+            <input type="hidden" name="as_of" value="{{ as_of_str }}">
+            <input type="text" name="admin_note" placeholder="Red gerekçesi" style="width:130px; padding:4px 8px; font-size:12px;">
+            <button type="submit" class="danger small">Reddet</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p style="color:#666; margin:6px 0;">Onay bekleyen yeni izin talebi yok.</p>
+  {% endif %}
+
+  {% if recent_requests %}
+  <details style="margin-top:12px;">
+    <summary>Son İzin Talepleri Geçmişi</summary>
+    <table>
+      <thead>
+        <tr>
+          <th>Personel</th>
+          <th>Tarih Aralığı</th>
+          <th>Not</th>
+          <th>Durum</th>
+          <th>Yönetici Notu</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recent_requests %}
+        <tr>
+          <td>{{ r.full_name }}</td>
+          <td>{{ r.start_date.strftime('%d/%m/%Y') }} - {{ r.end_date.strftime('%d/%m/%Y') }}</td>
+          <td>{{ r.note or '-' }}</td>
+          <td>
+            {% if r.status == 'pending' %}
+              <span class="tag tag-amber">Beklemede</span>
+            {% elif r.status == 'approved' %}
+              <span class="tag tag-green">Onaylandı</span>
+            {% else %}
+              <span class="tag tag-red">Reddedildi</span>
+            {% endif %}
+          </td>
+          <td>{{ r.admin_note or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">Yeni Personel Ekle</h3>
+  <form method="post" action="/add-employee" class="row-form">
+    <div><label>Ad Soyad</label><br><input type="text" name="full_name" required></div>
+    <div><label>İşe Giriş Tarihi</label><br><input type="date" name="hire_date" required></div>
+    <div><label>Devreden İzin</label><br><input type="number" name="carried_over_days" value="0" style="width:95px;"></div>
+    <div><label>Kullanıcı Adı (Opsiyonel)</label><br><input type="text" name="username" placeholder="Örn: e.gokturk"></div>
+    <div><label>Şifre (Opsiyonel)</label><br><input type="password" name="password" placeholder="Giriş şifresi"></div>
+    <button type="submit">Personel Kaydet</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">İzin Kullanımı Gir (Tarih Aralığı)</h3>
+  <form method="post" action="/add-leave" class="row-form">
+    <div>
+      <label>Personel (Seçince izinleri aşağıda açılır)</label><br>
+      <select name="employee_id" required onchange="if(this.value) window.location='/?emp_id=' + this.value + '&as_of={{ as_of_str }}#used-leaves-box';">
+        <option value="" {% if not selected_emp %}selected{% endif %}>-- Personel Seçin --</option>
+        {% for emp in employees %}
+          <option value="{{ emp.id }}" {% if selected_emp and selected_emp.id == emp.id %}selected{% endif %}>
+            {{ emp.full_name }} (Giriş: {{ emp.hire_date.strftime('%d/%m/%Y') }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div><label>Başlangıç Tarihi</label><br><input type="date" name="start_date" required></div>
+    <div><label>Bitiş Tarihi</label><br><input type="date" name="end_date" required></div>
+    <div>
+      <label>Pazar &amp; Resmi Tatil</label><br>
+      <select name="skip_sunday">
+        <option value="1" selected>Pazar ve Resmi Tatiller Sayılmasın</option>
+        <option value="0">Pazar Dahil (Resmi Tatiller Hariç)</option>
+      </select>
+    </div>
+    <div><label>Not</label><br><input type="text" name="note" placeholder="Örn: Yıllık izin"></div>
+    <button type="submit">İzni İşle</button>
+  </form>
+</div>
+
+{% if selected_emp %}
+<div id="used-leaves-box" class="card" style="border-left: 4px solid #1f4e78;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <h3 style="margin:0;">{{ selected_emp.full_name }} — Kullandığı Yıllık İzin Tarihleri (Toplam: {{ used_leaves|length }} gün)</h3>
+    <a href="/?as_of={{ as_of_str }}" style="font-size:13px; color:#555;">Kapat</a>
+  </div>
+  <p style="margin:6px 0 12px; font-size:13px; color:#555;">
+    İşe Giriş: <strong>{{ selected_emp.hire_date.strftime('%d/%m/%Y') }}</strong> |
+    Kullanıcı Adı: <strong>{{ selected_emp.username or 'Tanımlı değil' }}</strong> |
+    Devreden: <strong>{{ selected_emp.carried_over_days or 0 }}</strong> |
+    Sonraki Hak Ediş: <strong>{{ selected_summary.next_accrual.date.strftime('%d/%m/%Y') }}</strong> (+{{ selected_summary.next_accrual.days }} gün) |
+    Kalan İzin ({{ as_of.strftime('%d/%m/%Y') }}): <strong>{{ selected_summary.remaining }} gün</strong>
+  </p>
+
+  {% if used_leaves %}
+  <table>
+    <thead>
+      <tr>
+        <th style="width:50px;">#</th>
+        <th>İzin Tarihi</th>
+        <th>Gün</th>
+        <th>Açıklama / Not</th>
+        <th>İşlem</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in used_leaves %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td><strong>{{ u.date.strftime('%d/%m/%Y') }}</strong></td>
+        <td>{{ u.day_name }}</td>
+        <td>
+          <form method="post" action="/update-leave-note" class="inline-form">
+            <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
+            <input type="hidden" name="leave_date" value="{{ u.date.isoformat() }}">
+            <input type="hidden" name="as_of" value="{{ as_of_str }}">
+            <input type="text" name="note" value="{{ u.note }}" placeholder="Not ekle..." style="width:200px; padding:4px 8px; font-size:13px;">
+            <button type="submit" class="secondary small">Notu Kaydet</button>
+          </form>
+        </td>
+        <td>
+          <form method="post" action="/delete-leave" style="display:inline;" onsubmit="return confirm('{{ u.date.strftime('%d/%m/%Y') }} tarihli izin silinsin mi?');">
+            <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
+            <input type="hidden" name="leave_date" value="{{ u.date.isoformat() }}">
+            <input type="hidden" name="as_of" value="{{ as_of_str }}">
+            <button type="submit" class="danger small">İzni Sil</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <form method="post" action="/delete-leave-range" class="row-form" style="margin-top:14px; padding:10px; background:#fff5f5; border-radius:6px;" onsubmit="return confirm('Seçili tarih aralığındaki izin kayıtları silinsin mi?');">
+    <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
+    <input type="hidden" name="as_of" value="{{ as_of_str }}">
+    <div><label>Toplu İzin Sil — Başlangıç</label><br><input type="date" name="del_start" required></div>
+    <div><label>Bitiş</label><br><input type="date" name="del_end" required></div>
+    <button type="submit" class="danger">Aralıktaki İzinleri Sil</button>
+  </form>
+  {% else %}
+    <p style="color:#666; margin:8px 0;">Bu personel için henüz girilmiş izin kaydı bulunmuyor.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h3 style="margin-top:0;">Personel İzin Durumu ({{ as_of.strftime('%d/%m/%Y') }} itibarıyla — Alfabetik)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Personel (İsme tıklayın)</th>
+        <th>Kullanıcı Adı</th>
+        <th>İşe Giriş</th>
+        <th>Sonraki İzin Hak Ediş Tarihi</th>
+        <th>Hak Edilen</th>
+        <th>Kullanılan</th>
+        <th>Kalan İzin</th>
+        <th>İşlemler</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in summaries %}
+      <tr class="{% if selected_emp and selected_emp.id == item.emp.id %}row-selected{% endif %}">
+        <td>
+          <a class="emp-link" href="/?emp_id={{ item.emp.id }}&as_of={{ as_of_str }}#used-leaves-box">
+            {{ item.emp.full_name }}
+          </a>
+        </td>
+        <td>{{ item.emp.username or '-' }}</td>
+        <td>{{ item.emp.hire_date.strftime('%d/%m/%Y') }}</td>
+        <td><strong>{{ item.next_accrual.date.strftime('%d/%m/%Y') }}</strong> (+{{ item.next_accrual.days }} gün / {{ item.next_accrual.year_no }}. yıl)</td>
+        <td>{{ item.earned }}</td>
+        <td>{{ item.used }}</td>
+        <td><strong>{{ item.remaining }}</strong></td>
+        <td>
+          <a href="/?emp_id={{ item.emp.id }}&edit_emp=1&as_of={{ as_of_str }}">Düzenle</a>
+          &nbsp;|&nbsp;
+          <form method="post" action="/delete-employee/{{ item.emp.id }}" style="display:inline;" onsubmit="return confirm('{{ item.emp.full_name }} adlı personeli ve tüm izin kayıtlarını silmek istediğine emin misin?');">
+            <input type="hidden" name="as_of" value="{{ as_of_str }}">
+            <button type="submit" class="danger small">Sil</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if selected_emp and edit_emp %}
+<div class="card" style="border-left: 4px solid #1f4e78;">
+  <h3 style="margin-top:0;">Personel Bilgilerini Düzenle: {{ selected_emp.full_name }}</h3>
+  <form method="post" action="/edit-employee/{{ selected_emp.id }}" class="row-form">
+    <input type="hidden" name="as_of" value="{{ as_of_str }}">
+    <div><label>Ad Soyad</label><br><input type="text" name="full_name" value="{{ selected_emp.full_name }}" required></div>
+    <div><label>İşe Giriş Tarihi</label><br><input type="date" name="hire_date" value="{{ selected_emp.hire_date.isoformat() }}" required></div>
+    <div><label>Devreden İzin</label><br><input type="number" name="carried_over_days" value="{{ selected_emp.carried_over_days or 0 }}" style="width:95px;"></div>
+    <div><label>Kullanıcı Adı</label><br><input type="text" name="username" value="{{ selected_emp.username or '' }}" placeholder="Örn: e.gokturk"></div>
+    <div><label>Yeni Şifre (Değişmeyecekse boş bırak)</label><br><input type="password" name="new_password" placeholder="Yeni şifre"></div>
+    <button type="submit">Değişiklikleri Kaydet</button>
+    <a href="/?emp_id={{ selected_emp.id }}&as_of={{ as_of_str }}" style="margin-left:8px;">İptal</a>
+  </form>
+</div>
+{% endif %}
+
+{% if selected_emp %}
+<div class="card">
+  <details>
+    <summary>İsteğe Bağlı: Tüm Günlük Bakiye Akışı (Hak Ediş ve Resmi Tatil Detayları)</summary>
+    <form method="get" class="row-form" style="margin:12px 0;">
+      <input type="hidden" name="emp_id" value="{{ selected_emp.id }}">
+      <input type="hidden" name="as_of" value="{{ as_of_str }}">
+      <div><label>Başlangıç</label><br><input type="date" name="view_start" value="{{ view_start_str }}"></div>
+      <div><label>Bitiş</label><br><input type="date" name="view_end" value="{{ view_end_str }}"></div>
+      <button type="submit" class="secondary">Aralığı Göster</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Tarih</th>
+          <th>Gün</th>
+          <th>Durum / Açıklama</th>
+          <th>O Güne Kadar Hak Ediş</th>
+          <th>O Güne Kadar Kullanılan</th>
+          <th>Kalan İzin</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in ledger %}
+        <tr class="{% if r.accrual_today > 0 %}badge-accrual{% elif r.is_used %}badge-used{% elif r.holiday_name %}badge-holiday{% endif %}">
+          <td>{{ r.date.strftime('%d/%m/%Y') }}</td>
+          <td>{{ r.day_name }}</td>
+          <td>
+            {% if r.accrual_today > 0 %}
+              <span class="tag tag-green">Yıllık İzin Hak Edişi (+{{ r.accrual_today }})</span>
+            {% endif %}
+            {% if r.is_used %}
+              <span class="tag tag-red">İzin Kullanıldı (-1)</span>
+              {% if r.leave_note %}<span class="note-text">({{ r.leave_note }})</span>{% endif %}
+            {% endif %}
+            {% if r.holiday_name %}
+              <span class="tag tag-blue">Resmi Tatil: {{ r.holiday_name }}</span>
+            {% elif r.is_sunday and not r.is_used and r.accrual_today == 0 %}
+              <span class="tag tag-gray">Hafta Tatili (Pazar)</span>
+            {% endif %}
+            {% if r.accrual_today == 0 and not r.is_used and not r.holiday_name and not r.is_sunday %}
+              -
+            {% endif %}
+          </td>
+          <td>{{ r.earned }}</td>
+          <td>{{ r.used_so_far }}</td>
+          <td><strong>{{ r.balance }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</div>
+{% endif %}
+{% endblock %}
