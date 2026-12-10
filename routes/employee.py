@@ -1,6 +1,5 @@
 from datetime import date, datetime
 from flask import Blueprint, redirect, render_template, request, session, url_for
-from extensions import init_db
 from routes.auth import employee_required
 from services.leave_calculator import (
     count_applicable_leave_days,
@@ -13,6 +12,7 @@ from services.leave_service import (
     fetch_active_employees_and_usages,
     fetch_leave_requests,
 )
+from services.mail_service import notify_admin_new_leave_request
 
 employee_bp = Blueprint("employee", __name__)
 
@@ -80,13 +80,24 @@ def request_leave():
             )
         )
 
-    create_leave_request(
+      create_leave_request(
         employee_id=emp_id,
         start_date=start_date,
         end_date=end_date,
         skip_sunday=skip_sunday,
         note=note,
     )
+
+    employees, _ = fetch_active_employees_and_usages()
+    emp = next((e for e in employees if e["id"] == emp_id), None)
+    notify_admin_new_leave_request(
+        employee_name=emp["full_name"] if emp else "Personel",
+        start_date_str=start_date.strftime("%d/%m/%Y"),
+        end_date_str=end_date.strftime("%d/%m/%Y"),
+        applicable_days=preview["applicable_days"],
+        note=note,
+    )
+
     return redirect(
         url_for(
             "employee.dashboard",
