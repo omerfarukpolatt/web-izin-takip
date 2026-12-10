@@ -1,7 +1,6 @@
 from datetime import date, datetime
 from flask import Blueprint, redirect, render_template, request, url_for
 from psycopg2 import IntegrityError
-from extensions import init_db
 from routes.auth import admin_required
 from services.leave_calculator import (
     get_daily_ledger,
@@ -26,12 +25,21 @@ from services.leave_service import (
 admin_bp = Blueprint("admin", __name__)
 
 
+def _parse_date_safe(val: str | None, fallback: date) -> date:
+    if not val:
+        return fallback
+    try:
+        return datetime.strptime(val, "%Y-%m-%d").date()
+    except ValueError:
+        return fallback
+
+
 @admin_bp.route("/")
 @admin_required
 def dashboard():
-    init_db()
-    as_of_str = request.args.get("as_of") or date.today().isoformat()
-    as_of = datetime.strptime(as_of_str, "%Y-%m-%d").date()
+    today = date.today()
+    as_of = _parse_date_safe(request.args.get("as_of"), today)
+    as_of_str = as_of.isoformat()
 
     employees_raw, usage_map = fetch_active_employees_and_usages()
     employees = sorted(employees_raw, key=lambda e: tr_sort_key(e["full_name"]))
@@ -49,8 +57,11 @@ def dashboard():
     selected_summary = None
     used_leaves = []
     ledger = []
-    view_start_str = request.args.get("view_start") or date(as_of.year, 1, 1).isoformat()
-    view_end_str = request.args.get("view_end") or date(as_of.year, 12, 31).isoformat()
+
+    v_start = _parse_date_safe(request.args.get("view_start"), date(as_of.year, 1, 1))
+    v_end = _parse_date_safe(request.args.get("view_end"), date(as_of.year, 12, 31))
+    view_start_str = v_start.isoformat()
+    view_end_str = v_end.isoformat()
 
     if emp_id_arg:
         for emp in employees:
@@ -59,8 +70,6 @@ def dashboard():
                 selected_summary = summary_by_id[emp["id"]]
                 emp_usages = usage_map.get(emp["id"], {})
                 used_leaves = get_used_leaves_list(emp_usages)
-                v_start = datetime.strptime(view_start_str, "%Y-%m-%d").date()
-                v_end = datetime.strptime(view_end_str, "%Y-%m-%d").date()
                 ledger = get_daily_ledger(selected_emp, emp_usages, v_start, v_end)
                 break
 
@@ -90,7 +99,6 @@ def dashboard():
 @admin_bp.route("/add-employee", methods=["POST"])
 @admin_required
 def add_employee():
-    init_db()
     full_name = request.form["full_name"]
     hire_date = request.form["hire_date"]
     carried_over_days = int(request.form.get("carried_over_days") or 0)
@@ -117,7 +125,6 @@ def add_employee():
 @admin_bp.route("/edit-employee/<int:employee_id>", methods=["POST"])
 @admin_required
 def edit_employee(employee_id: int):
-    init_db()
     full_name = request.form["full_name"]
     hire_date = request.form["hire_date"]
     carried_over_days = int(request.form.get("carried_over_days") or 0)
@@ -145,7 +152,6 @@ def edit_employee(employee_id: int):
 @admin_bp.route("/delete-employee/<int:employee_id>", methods=["POST"])
 @admin_required
 def delete_employee_route(employee_id: int):
-    init_db()
     as_of_str = request.form.get("as_of") or date.today().isoformat()
     delete_employee(employee_id)
     return redirect(url_for("admin.dashboard", as_of=as_of_str, msg="Personel ve ilgili izin kayıtları silindi."))
@@ -154,7 +160,6 @@ def delete_employee_route(employee_id: int):
 @admin_bp.route("/add-leave", methods=["POST"])
 @admin_required
 def add_leave():
-    init_db()
     employee_id = int(request.form["employee_id"])
     start_date = datetime.strptime(request.form["start_date"], "%Y-%m-%d").date()
     end_date = datetime.strptime(request.form["end_date"], "%Y-%m-%d").date()
@@ -174,7 +179,6 @@ def add_leave():
 @admin_bp.route("/delete-leave", methods=["POST"])
 @admin_required
 def delete_leave():
-    init_db()
     employee_id = int(request.form["employee_id"])
     leave_date = request.form["leave_date"]
     as_of_str = request.form.get("as_of") or date.today().isoformat()
@@ -187,7 +191,6 @@ def delete_leave():
 @admin_bp.route("/delete-leave-range", methods=["POST"])
 @admin_required
 def delete_leave_range_route():
-    init_db()
     employee_id = int(request.form["employee_id"])
     del_start = request.form["del_start"]
     del_end = request.form["del_end"]
@@ -203,7 +206,6 @@ def delete_leave_range_route():
 @admin_bp.route("/update-leave-note", methods=["POST"])
 @admin_required
 def update_leave_note_route():
-    init_db()
     employee_id = int(request.form["employee_id"])
     leave_date = request.form["leave_date"]
     note = request.form.get("note", "")
@@ -216,7 +218,6 @@ def update_leave_note_route():
 @admin_bp.route("/requests/<int:request_id>/approve", methods=["POST"])
 @admin_required
 def approve_request(request_id: int):
-    init_db()
     as_of_str = request.form.get("as_of") or date.today().isoformat()
     admin_note = request.form.get("admin_note", "")
 
@@ -231,7 +232,6 @@ def approve_request(request_id: int):
 @admin_bp.route("/requests/<int:request_id>/reject", methods=["POST"])
 @admin_required
 def reject_request(request_id: int):
-    init_db()
     as_of_str = request.form.get("as_of") or date.today().isoformat()
     admin_note = request.form.get("admin_note", "")
 
