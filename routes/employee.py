@@ -20,7 +20,6 @@ employee_bp = Blueprint("employee", __name__)
 @employee_bp.route("/panel")
 @employee_required
 def dashboard():
-    init_db()
     emp_id = session["employee_id"]
     as_of_str = request.args.get("as_of") or date.today().isoformat()
     as_of = datetime.strptime(as_of_str, "%Y-%m-%d").date()
