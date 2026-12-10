@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Giriş - Yıllık İzin Takip{% endblock %}
+{% block body %}
+<div style="display:flex; justify-content:center; align-items:center; min-height:85vh;">
+  <div class="card" style="width:340px; padding:28px;">
+    <h3 style="margin-top:0;">Yıllık İzin Portalı Girişi</h3>
+    <p style="font-size:13px; color:#555; margin-top:0;">Admin veya tanımlı personel kullanıcı adınla giriş yap.</p>
+    {% if error %}
+      <div style="color:#b00020; background:#fdecea; padding:8px 10px; border-radius:4px; margin-bottom:12px; font-size:13px;">
+        {{ error }}
+      </div>
+    {% endif %}
+    <form method="post">
+      <div style="margin-bottom:12px;">
+        <label>Kullanıcı Adı</label><br>
+        <input type="text" name="username" required style="width:100%; box-sizing:border-box; margin-top:4px;">
+      </div>
+      <div style="margin-bottom:16px;">
+        <label>Şifre</label><br>
+        <input type="password" name="password" required style="width:100%; box-sizing:border-box; margin-top:4px;">
+      </div>
+      <button type="submit" style="width:100%; padding:10px; font-size:14px;">Giriş Yap</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
