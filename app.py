@@ -21,6 +21,9 @@ TR_ALPHABET = {
     "u": 25, "ü": 26, "v": 27, "y": 28, "z": 29,
 }
 
+DAY_NAMES = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+SHORT_DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
 
 def tr_sort_key(name: str):
     if not name:
@@ -147,6 +150,17 @@ def get_employee_summary(employee: dict, usage_map_for_emp: dict[date, str], as_
     }
 
 
+def get_used_leaves_list(usage_map_for_emp: dict[date, str]) -> list[dict]:
+    items = []
+    for d in sorted(usage_map_for_emp.keys(), reverse=True):
+        items.append({
+            "date": d,
+            "day_name": DAY_NAMES[d.weekday()],
+            "note": usage_map_for_emp[d],
+        })
+    return items
+
+
 def get_daily_ledger(employee: dict, usage_map_for_emp: dict[date, str], start_date: date, end_date: date):
     years = list(range(start_date.year, end_date.year + 1))
     tr_holidays = get_tr_holidays(years)
@@ -168,7 +182,7 @@ def get_daily_ledger(employee: dict, usage_map_for_emp: dict[date, str], start_d
 
         rows.append({
             "date": cur,
-            "day_name": ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"][cur.weekday()],
+            "day_name": SHORT_DAY_NAMES[cur.weekday()],
             "is_used": is_used,
             "leave_note": leave_note,
             "accrual_today": accrual_today,
@@ -232,6 +246,7 @@ DASHBOARD_HTML = """
     button.danger { background: #c62828; }
     button.small { padding: 4px 8px; font-size: 12px; }
     .row-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    .row-selected { background: #eef6ff; }
     .badge-used { background: #ffe5e5; color: #900; }
     .badge-accrual { background: #e8f5e9; color: #1b5e20; }
     .badge-holiday { background: #e3f2fd; color: #0d47a1; }
@@ -240,8 +255,11 @@ DASHBOARD_HTML = """
     .tag-green { background: #c8e6c9; color: #1b5e20; font-weight: bold; }
     .tag-blue { background: #bbdefb; color: #0d47a1; font-weight: bold; }
     .tag-gray { background: #eeeeee; color: #555; }
-    .inline-form { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+    .inline-form { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
     .note-text { font-size: 12px; color: #444; font-style: italic; }
+    .emp-link { color: #1f4e78; text-decoration: none; font-weight: bold; }
+    .emp-link:hover { text-decoration: underline; }
+    details summary { cursor: pointer; font-weight: bold; color: #1f4e78; padding: 6px 0; }
   </style>
 </head>
 <body>
@@ -249,6 +267,7 @@ DASHBOARD_HTML = """
     <h2>Yıllık İzin Yönetim Paneli</h2>
     <div>
       <form method="get" style="display:inline;">
+        {% if selected_emp %}<input type="hidden" name="emp_id" value="{{ selected_emp.id }}">{% endif %}
         <label>Referans Tarihi:</label>
         <input type="date" name="as_of" value="{{ as_of_str }}" onchange="this.form.submit()">
       </form>
@@ -272,8 +291,9 @@ DASHBOARD_HTML = """
     <h3>İzin Kullanımı Gir (Tarih Aralığı)</h3>
     <form method="post" action="/add-leave" class="row-form">
       <div>
-        <label>Personel (A-Z)</label><br>
-        <select name="employee_id" required>
+        <label>Personel (Seçince izinleri aşağıda açılır)</label><br>
+        <select name="employee_id" required onchange="if(this.value) window.location='/?emp_id=' + this.value + '&as_of={{ as_of_str }}#used-leaves-box';">
+          <option value="" {% if not selected_emp %}selected{% endif %}>-- Personel Seçin --</option>
           {% for emp in employees %}
             <option value="{{ emp.id }}" {% if selected_emp and selected_emp.id == emp.id %}selected{% endif %}>
               {{ emp.full_name }} (Giriş: {{ emp.hire_date | tr_date }})
@@ -295,12 +315,77 @@ DASHBOARD_HTML = """
     </form>
   </div>
 
+  {% if selected_emp %}
+  <div id="used-leaves-box" class="card" style="border-left: 4px solid #1f4e78;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <h3 style="margin:0;">{{ selected_emp.full_name }} — Kullandığı Yıllık İzin Tarihleri (Toplam: {{ used_leaves|length }} gün)</h3>
+      <a href="/?as_of={{ as_of_str }}" style="font-size:13px; color:#555;">Kapat</a>
+    </div>
+    <p style="margin:6px 0 12px; font-size:13px; color:#555;">
+      İşe Giriş: <strong>{{ selected_emp.hire_date | tr_date }}</strong> |
+      Devreden: <strong>{{ selected_emp.carried_over_days or 0 }}</strong> |
+      Sonraki Hak Ediş: <strong>{{ selected_summary.next_accrual.date | tr_date }}</strong> (+{{ selected_summary.next_accrual.days }} gün) |
+      Kalan İzin ({{ as_of | tr_date }}): <strong>{{ selected_summary.remaining }} gün</strong>
+    </p>
+
+    {% if used_leaves %}
+    <table>
+      <thead>
+        <tr>
+          <th style="width:50px;">#</th>
+          <th>İzin Tarihi</th>
+          <th>Gün</th>
+          <th>Açıklama / Not</th>
+          <th>İşlem</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in used_leaves %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><strong>{{ u.date | tr_date }}</strong></td>
+          <td>{{ u.day_name }}</td>
+          <td>
+            <form method="post" action="/update-leave-note" class="inline-form">
+              <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
+              <input type="hidden" name="leave_date" value="{{ u.date.isoformat() }}">
+              <input type="hidden" name="as_of" value="{{ as_of_str }}">
+              <input type="text" name="note" value="{{ u.note }}" placeholder="Not ekle..." style="width:200px; padding:4px 8px; font-size:13px;">
+              <button type="submit" class="secondary small">Notu Kaydet</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/delete-leave" style="display:inline;" onsubmit="return confirm('{{ u.date | tr_date }} tarihli izin silinsin mi?');">
+              <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
+              <input type="hidden" name="leave_date" value="{{ u.date.isoformat() }}">
+              <input type="hidden" name="as_of" value="{{ as_of_str }}">
+              <button type="submit" class="danger small">İzni Sil</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <form method="post" action="/delete-leave-range" class="row-form" style="margin-top:14px; padding:10px; background:#fff5f5; border-radius:6px;" onsubmit="return confirm('Seçili tarih aralığındaki izin kayıtları silinsin mi?');">
+      <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
+      <input type="hidden" name="as_of" value="{{ as_of_str }}">
+      <div><label>Toplu İzin Sil — Başlangıç</label><br><input type="date" name="del_start" required></div>
+      <div><label>Bitiş</label><br><input type="date" name="del_end" required></div>
+      <button type="submit" class="danger">Aralıktaki İzinleri Sil</button>
+    </form>
+    {% else %}
+      <p style="color:#666; margin:8px 0;">Bu personel için henüz girilmiş izin kaydı bulunmuyor.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
   <div class="card">
     <h3>Personel İzin Durumu ({{ as_of | tr_date }} itibarıyla — Alfabetik)</h3>
     <table>
       <thead>
         <tr>
-          <th>Personel</th>
+          <th>Personel (İsme tıklayın)</th>
           <th>İşe Giriş</th>
           <th>Sonraki İzin Hak Ediş Tarihi</th>
           <th>Hak Edilen</th>
@@ -311,16 +396,18 @@ DASHBOARD_HTML = """
       </thead>
       <tbody>
         {% for item in summaries %}
-        <tr>
-          <td><strong>{{ item.emp.full_name }}</strong></td>
+        <tr class="{% if selected_emp and selected_emp.id == item.emp.id %}row-selected{% endif %}">
+          <td>
+            <a class="emp-link" href="/?emp_id={{ item.emp.id }}&as_of={{ as_of_str }}#used-leaves-box">
+              {{ item.emp.full_name }}
+            </a>
+          </td>
           <td>{{ item.emp.hire_date | tr_date }}</td>
           <td><strong>{{ item.next_accrual.date | tr_date }}</strong> (+{{ item.next_accrual.days }} gün / {{ item.next_accrual.year_no }}. yıl)</td>
           <td>{{ item.earned }}</td>
           <td>{{ item.used }}</td>
           <td><strong>{{ item.remaining }}</strong></td>
           <td>
-            <a href="/?emp_id={{ item.emp.id }}&as_of={{ as_of_str }}">Dökümü Gör</a>
-            &nbsp;|&nbsp;
             <a href="/?emp_id={{ item.emp.id }}&edit_emp=1&as_of={{ as_of_str }}">Düzenle</a>
             &nbsp;|&nbsp;
             <form method="post" action="/delete-employee/{{ item.emp.id }}" style="display:inline;" onsubmit="return confirm('{{ item.emp.full_name }} adlı personeli ve tüm izin kayıtlarını silmek istediğine emin misin?');">
@@ -350,90 +437,57 @@ DASHBOARD_HTML = """
 
   {% if selected_emp %}
   <div class="card">
-    <h3>Günlük Bakiye Akışı: {{ selected_emp.full_name }} (İşe Giriş: {{ selected_emp.hire_date | tr_date }})</h3>
+    <details>
+      <summary>İsteğe Bağlı: Tüm Günlük Bakiye Akışı (Hak Ediş ve Resmi Tatil Detayları)</summary>
+      <form method="get" class="row-form" style="margin:12px 0;">
+        <input type="hidden" name="emp_id" value="{{ selected_emp.id }}">
+        <input type="hidden" name="as_of" value="{{ as_of_str }}">
+        <div><label>Başlangıç</label><br><input type="date" name="view_start" value="{{ view_start_str }}"></div>
+        <div><label>Bitiş</label><br><input type="date" name="view_end" value="{{ view_end_str }}"></div>
+        <button type="submit" class="secondary">Aralığı Göster</button>
+      </form>
 
-    <form method="get" class="row-form" style="margin-bottom:12px;">
-      <input type="hidden" name="emp_id" value="{{ selected_emp.id }}">
-      <input type="hidden" name="as_of" value="{{ as_of_str }}">
-      <div><label>Başlangıç</label><br><input type="date" name="view_start" value="{{ view_start_str }}"></div>
-      <div><label>Bitiş</label><br><input type="date" name="view_end" value="{{ view_end_str }}"></div>
-      <button type="submit" class="secondary">Aralığı Göster</button>
-    </form>
-
-    <form method="post" action="/delete-leave-range" class="row-form" style="margin-bottom:14px; padding:10px; background:#fff5f5; border-radius:6px;" onsubmit="return confirm('Seçili tarih aralığındaki izin kayıtları silinsin mi?');">
-      <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
-      <input type="hidden" name="as_of" value="{{ as_of_str }}">
-      <input type="hidden" name="view_start" value="{{ view_start_str }}">
-      <input type="hidden" name="view_end" value="{{ view_end_str }}">
-      <div><label>Toplu İzin Sil — Başlangıç</label><br><input type="date" name="del_start" required></div>
-      <div><label>Bitiş</label><br><input type="date" name="del_end" required></div>
-      <button type="submit" class="danger">Aralıktaki İzinleri Sil</button>
-    </form>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Tarih</th>
-          <th>Gün</th>
-          <th>Durum / Açıklama</th>
-          <th>O Güne Kadar Hak Ediş</th>
-          <th>O Güne Kadar Kullanılan</th>
-          <th>Kalan İzin</th>
-          <th>İşlem</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in ledger %}
-        <tr class="{% if r.accrual_today > 0 %}badge-accrual{% elif r.is_used %}badge-used{% elif r.holiday_name %}badge-holiday{% endif %}">
-          <td>{{ r.date | tr_date }}</td>
-          <td>{{ r.day_name }}</td>
-          <td>
-            {% if r.accrual_today > 0 %}
-              <span class="tag tag-green">Yıllık İzin Hak Edişi (+{{ r.accrual_today }})</span>
-            {% endif %}
-            {% if r.is_used %}
-              <span class="tag tag-red">İzin Kullanıldı (-1)</span>
-              {% if r.leave_note %}<span class="note-text">({{ r.leave_note }})</span>{% endif %}
-            {% endif %}
-            {% if r.holiday_name %}
-              <span class="tag tag-blue">Resmi Tatil: {{ r.holiday_name }}</span>
-            {% elif r.is_sunday and not r.is_used and r.accrual_today == 0 %}
-              <span class="tag tag-gray">Hafta Tatili (Pazar)</span>
-            {% endif %}
-            {% if r.accrual_today == 0 and not r.is_used and not r.holiday_name and not r.is_sunday %}
-              -
-            {% endif %}
-          </td>
-          <td>{{ r.earned }}</td>
-          <td>{{ r.used_so_far }}</td>
-          <td><strong>{{ r.balance }}</strong></td>
-          <td>
-            {% if r.is_used %}
-              <form method="post" action="/delete-leave" style="display:inline;" onsubmit="return confirm('{{ r.date | tr_date }} tarihli izin silinsin mi?');">
-                <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
-                <input type="hidden" name="leave_date" value="{{ r.date.isoformat() }}">
-                <input type="hidden" name="as_of" value="{{ as_of_str }}">
-                <input type="hidden" name="view_start" value="{{ view_start_str }}">
-                <input type="hidden" name="view_end" value="{{ view_end_str }}">
-                <button type="submit" class="danger small">İzni Sil</button>
-              </form>
-              <form method="post" action="/update-leave-note" class="inline-form">
-                <input type="hidden" name="employee_id" value="{{ selected_emp.id }}">
-                <input type="hidden" name="leave_date" value="{{ r.date.isoformat() }}">
-                <input type="hidden" name="as_of" value="{{ as_of_str }}">
-                <input type="hidden" name="view_start" value="{{ view_start_str }}">
-                <input type="hidden" name="view_end" value="{{ view_end_str }}">
-                <input type="text" name="note" value="{{ r.leave_note }}" placeholder="Not" style="width:110px; padding:3px 6px; font-size:12px;">
-                <button type="submit" class="secondary small">Notu Kaydet</button>
-              </form>
-            {% else %}
-              -
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Tarih</th>
+            <th>Gün</th>
+            <th>Durum / Açıklama</th>
+            <th>O Güne Kadar Hak Ediş</th>
+            <th>O Güne Kadar Kullanılan</th>
+            <th>Kalan İzin</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in ledger %}
+          <tr class="{% if r.accrual_today > 0 %}badge-accrual{% elif r.is_used %}badge-used{% elif r.holiday_name %}badge-holiday{% endif %}">
+            <td>{{ r.date | tr_date }}</td>
+            <td>{{ r.day_name }}</td>
+            <td>
+              {% if r.accrual_today > 0 %}
+                <span class="tag tag-green">Yıllık İzin Hak Edişi (+{{ r.accrual_today }})</span>
+              {% endif %}
+              {% if r.is_used %}
+                <span class="tag tag-red">İzin Kullanıldı (-1)</span>
+                {% if r.leave_note %}<span class="note-text">({{ r.leave_note }})</span>{% endif %}
+              {% endif %}
+              {% if r.holiday_name %}
+                <span class="tag tag-blue">Resmi Tatil: {{ r.holiday_name }}</span>
+              {% elif r.is_sunday and not r.is_used and r.accrual_today == 0 %}
+                <span class="tag tag-gray">Hafta Tatili (Pazar)</span>
+              {% endif %}
+              {% if r.accrual_today == 0 and not r.is_used and not r.holiday_name and not r.is_sunday %}
+                -
+              {% endif %}
+            </td>
+            <td>{{ r.earned }}</td>
+            <td>{{ r.used_so_far }}</td>
+            <td><strong>{{ r.balance }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
   </div>
   {% endif %}
 </body>
@@ -483,13 +537,17 @@ def index():
             usage_map[u["employee_id"]][u["leave_date"]] = u["note"] or ""
 
     summaries = []
+    summary_by_id = {}
     for emp in employees:
         s = get_employee_summary(emp, usage_map.get(emp["id"], {}), as_of)
         summaries.append({"emp": emp, **s})
+        summary_by_id[emp["id"]] = s
 
     emp_id_arg = request.args.get("emp_id")
     edit_emp = request.args.get("edit_emp") == "1"
     selected_emp = None
+    selected_summary = None
+    used_leaves = []
     ledger = []
     view_start_str = request.args.get("view_start") or date(as_of.year, 1, 1).isoformat()
     view_end_str = request.args.get("view_end") or date(as_of.year, 12, 31).isoformat()
@@ -498,9 +556,12 @@ def index():
         for emp in employees:
             if str(emp["id"]) == str(emp_id_arg):
                 selected_emp = emp
+                selected_summary = summary_by_id[emp["id"]]
+                emp_usages = usage_map.get(emp["id"], {})
+                used_leaves = get_used_leaves_list(emp_usages)
                 v_start = datetime.strptime(view_start_str, "%Y-%m-%d").date()
                 v_end = datetime.strptime(view_end_str, "%Y-%m-%d").date()
-                ledger = get_daily_ledger(selected_emp, usage_map.get(emp["id"], {}), v_start, v_end)
+                ledger = get_daily_ledger(selected_emp, emp_usages, v_start, v_end)
                 break
 
     message = request.args.get("msg")
@@ -511,7 +572,9 @@ def index():
         as_of=as_of,
         as_of_str=as_of_str,
         selected_emp=selected_emp,
+        selected_summary=selected_summary,
         edit_emp=edit_emp,
+        used_leaves=used_leaves,
         ledger=ledger,
         view_start_str=view_start_str,
         view_end_str=view_end_str,
@@ -530,11 +593,12 @@ def add_employee():
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO employees (full_name, hire_date, carried_over_days) VALUES (%s, %s, %s);",
+                "INSERT INTO employees (full_name, hire_date, carried_over_days) VALUES (%s, %s, %s) RETURNING id;",
                 (full_name, hire_date, carried_over_days),
             )
+            new_id = cur.fetchone()[0]
         conn.commit()
-    return redirect(url_for("index", msg="Personel eklendi."))
+    return redirect(url_for("index", emp_id=new_id, msg="Personel eklendi."))
 
 
 @app.route("/edit-employee/<int:employee_id>", methods=["POST"])
@@ -584,7 +648,7 @@ def add_leave():
     note = request.form.get("note", "").strip()
 
     if end_date < start_date:
-        return redirect(url_for("index", msg="Bitiş tarihi başlangıçtan küçük olamaz."))
+        return redirect(url_for("index", emp_id=employee_id, msg="Bitiş tarihi başlangıçtan küçük olamaz."))
 
     years = list(range(start_date.year, end_date.year + 1))
     tr_holidays = get_tr_holidays(years)
@@ -628,8 +692,6 @@ def delete_leave():
     employee_id = int(request.form["employee_id"])
     leave_date = request.form["leave_date"]
     as_of_str = request.form.get("as_of") or date.today().isoformat()
-    view_start = request.form.get("view_start", "")
-    view_end = request.form.get("view_end", "")
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -644,8 +706,6 @@ def delete_leave():
         "index",
         emp_id=employee_id,
         as_of=as_of_str,
-        view_start=view_start,
-        view_end=view_end,
         msg=f"{formatted_d} tarihli izin kaydı silindi.",
     ))
 
@@ -658,16 +718,12 @@ def delete_leave_range():
     del_start = request.form["del_start"]
     del_end = request.form["del_end"]
     as_of_str = request.form.get("as_of") or date.today().isoformat()
-    view_start = request.form.get("view_start", "")
-    view_end = request.form.get("view_end", "")
 
     if del_end < del_start:
         return redirect(url_for(
             "index",
             emp_id=employee_id,
             as_of=as_of_str,
-            view_start=view_start,
-            view_end=view_end,
             msg="Silme bitiş tarihi başlangıçtan küçük olamaz.",
         ))
 
@@ -687,8 +743,6 @@ def delete_leave_range():
         "index",
         emp_id=employee_id,
         as_of=as_of_str,
-        view_start=view_start,
-        view_end=view_end,
         msg=f"{deleted_count} adet izin kaydı silindi.",
     ))
 
@@ -701,8 +755,6 @@ def update_leave_note():
     leave_date = request.form["leave_date"]
     note = request.form.get("note", "").strip()
     as_of_str = request.form.get("as_of") or date.today().isoformat()
-    view_start = request.form.get("view_start", "")
-    view_end = request.form.get("view_end", "")
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -720,7 +772,5 @@ def update_leave_note():
         "index",
         emp_id=employee_id,
         as_of=as_of_str,
-        view_start=view_start,
-        view_end=view_end,
         msg="İzin notu güncellendi.",
     ))
