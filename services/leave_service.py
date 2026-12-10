@@ -302,10 +302,12 @@ def reject_leave_request(request_id: int, admin_note: str = ""):
             cur.execute(
                 """
                 UPDATE leave_requests
-                SET status = 'rejected', admin_note = %s, reviewed_at = %s
+                SET status = 'rejected', admin_note = %s, reviewed_at = NOW()
                 WHERE id = %s;
                 """,
-                (admin_note.strip(), datetime.now(), request_id),
+                (admin_note.strip(), request_id),
             )
         conn.commit()
     return req
+
+
