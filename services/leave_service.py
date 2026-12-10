@@ -293,7 +293,15 @@ def approve_leave_request(request_id: int, admin_note: str = ""):
 def reject_leave_request(request_id: int, admin_note: str = ""):
     with get_db() as conn:
         with get_dict_cursor(conn) as cur:
-            cur.execute("SELECT * FROM leave_requests WHERE id = %s;", (request_id,))
+            cur.execute(
+                """
+                SELECT lr.*, e.full_name
+                FROM leave_requests lr
+                JOIN employees e ON e.id = lr.employee_id
+                WHERE lr.id = %s;
+                """,
+                (request_id,),
+            )
             req = cur.fetchone()
             if not req or req["status"] != "pending":
                 return None
@@ -302,12 +310,13 @@ def reject_leave_request(request_id: int, admin_note: str = ""):
             cur.execute(
                 """
                 UPDATE leave_requests
-                SET status = 'rejected', admin_note = %s, reviewed_at = NOW()
+                SET status = 'rejected', admin_note = %s, reviewed_at = %s
                 WHERE id = %s;
                 """,
-                (admin_note.strip(), request_id),
+                (admin_note.strip(), datetime.now(), request_id),
             )
         conn.commit()
     return req
+
 
 
