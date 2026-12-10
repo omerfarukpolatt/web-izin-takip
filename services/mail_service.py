@@ -9,6 +9,7 @@ def is_mail_configured() -> bool:
         and os.getenv("SMTP_PORT")
         and os.getenv("SMTP_USERNAME")
         and os.getenv("SMTP_PASSWORD")
+        and os.getenv("ADMIN_NOTIFY_EMAIL")
     )
 
 
@@ -36,7 +37,8 @@ def send_mail(to_email: str, subject: str, body: str) -> bool:
             server.login(smtp_user, smtp_pass)
             server.send_message(msg)
         return True
-    except Exception:
+    except Exception as exc:
+        print(f"[MAIL ERROR] {exc}")
         return False
 
 
@@ -61,32 +63,3 @@ def notify_admin_new_leave_request(
         f"Talebi incelemek için yönetim paneline giriş yapabilirsin."
     )
     send_mail(admin_email, subject, body)
-
-
-def notify_employee_request_decision(
-    employee_email: str | None,
-    employee_name: str,
-    start_date_str: str,
-    end_date_str: str,
-    approved: bool,
-    added_days: int = 0,
-    admin_note: str = "",
-):
-    if not employee_email:
-        return
-
-    status_label = "Onaylandı" if approved else "Reddedildi"
-    subject = f"İzin Talebiniz {status_label}: {start_date_str} - {end_date_str}"
-
-    if approved:
-        detail_line = f"- İşlenen İzin Günü: {added_days} gün\n"
-    else:
-        detail_line = "- Bakiye Düşümü: Yapılmadı\n"
-
-    body = (
-        f"Merhaba {employee_name},\n\n"
-        f"{start_date_str} - {end_date_str} tarihleri arasındaki izin talebin {status_label.lower()}.\n"
-        f"{detail_line}"
-        f"- Yönetici Notu: {admin_note or '-'}\n"
-    )
-    send_mail(employee_email, subject, body)
